@@ -12,7 +12,7 @@ A static recompilation project to bring **Soldier of Fortune** (2000) back to li
 
 *NYC1 map rendering — rooftop warehouse area with correct BSP geometry, M32 textures, lightmaps, skybox, and HUD.*
 
-The engine boots, loads PAK archives, parses SoF's BSP v46 format, and renders full 3D levels with textured geometry. 40+ source files, 54,000+ lines of code across all subsystems.
+The engine boots, loads PAK archives, parses SoF's BSP v46 format, and renders full 3D levels with textured geometry. 41+ source files, 54,000+ lines of code across all subsystems, 210+ commits.
 
 ### Working Subsystems
 
@@ -21,18 +21,29 @@ The engine boots, loads PAK archives, parses SoF's BSP v46 format, and renders f
 | PAK filesystem | Fully working — reads pak0.pak (9728 files) + pak1.pak |
 | BSP v46 renderer | Working — correct face (44-byte) and leaf (32-byte) structs |
 | M32/WAL textures | Working — 7363 textures loaded with correct alpha handling |
-| Lightmaps | Working — atlas-based multitexture lightmapping |
-| Skybox | Working — TGA skybox rendering |
-| Entity spawning | Working — 906 entities parsed on NYC1 |
+| Lightmaps | Working — atlas-based multitexture lightmapping (4060 lit faces on NYC1) |
+| Skybox | Working — TGA skybox rendering (see Known Issues re: PVS leak) |
+| Entity spawning | Working — 906 entities parsed on NYC1, 160+ SP_ functions |
+| Player movement | Working — pmove with ground detection, door collision, viewheight 26 |
 | Console/Cvars | Working — full command system with config file loading |
 | Key bindings | Working — SoF config compatibility |
 | HUD | Working — health, minimap, weapon display, compass |
 | Sound | SDL2 audio initialized |
 | GHOUL init | Gore zone system initialized (model rendering is placeholder) |
-| .os Scripts | Bytecode interpreter loads and parses scripts from PAK |
-| Game entities | 70+ entity types (triggers, movers, hazards, items) |
+| .os Scripts | Bytecode interpreter — fully wired (InitGame/RunFrame/Shutdown) |
+| Game entities | 70+ entity types (triggers, movers, hazards, items, breakables) |
 | FOV calculation | Dynamic aspect-ratio-correct vertical FOV |
 | Player camera | SoF-accurate viewheight (26 units, confirmed from original DLL) |
+| Debug autoshot | `autoshot N [prefix]` — capture N TGA shots while orbiting yaw |
+
+### Known Issues
+
+- **Sky-cube PVS leak.** Where world floor faces are PVS-culled (e.g. looking straight down), the skybox's dark down-face shows through, creating a "submersion" appearance for objects resting on the floor. The fix is to mask the skybox cube to only the pixels covered by `SURF_SKY` world faces (Q2's stencil/depth-painted sky technique). Diagnosed via the autoshot tool — disabling the skybox revealed the clear color in exactly the affected zones.
+- **GHOUL mesh parsing** is incomplete. GHB headers, hierarchical bone trees, and vertex positions decoded, but full triangle/UV unpacking is pending — characters and props with GHB models render as humanoid placeholders.
+- **`cl_refdef` not wired to renderer.** Blend effects (damage flash, underwater tint, night vision) are computed but not actually applied during 3D rendering — the renderer builds its own refdef from `r_camera_origin`/`r_camera_angles`.
+- **Brush submodel translation** by entity origin is enabled but not yet validated against moving entities (doors, lifts) — vertex storage convention in SoF v46 BSP needs further investigation.
+- **No multiplayer/networking** — single-player only.
+- **No cinematic/RoQ playback** — `R_DrawStretchRaw` is a no-op.
 
 ## What Is This?
 
@@ -122,6 +133,16 @@ cmake --build . --config Release
 # Copy pak0.pak and pak1.pak into build/bin/Release/base/
 cd build/bin/Release
 ./sof.exe +map nyc1
+```
+
+### Debug capture
+
+```bash
+# Capture 4 screenshots while orbiting yaw from spawn (writes autoshot_NN.tga)
+./sof.exe +map nyc1 +autoshot 4
+
+# Or interactively in the console: autoshot 8 myprefix
+# → produces myprefix_00.tga through myprefix_07.tga (45° steps)
 ```
 
 ## Game Compatibility
