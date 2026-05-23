@@ -1695,8 +1695,13 @@ void R_RenderFrame(refdef_t *fd)
     }
 }
 
+void R_AutoShot_Tick(void);
+
 void R_EndFrame(void)
 {
+    /* Autoshot reads back buffer before swap so it captures this frame */
+    R_AutoShot_Tick();
+
     /* Swap buffers */
     Sys_SwapBuffers();
 }
@@ -3246,23 +3251,18 @@ void R_SetMode(void)
    Screenshot
    ========================================================================== */
 
-void R_Screenshot_f(void)
+static void R_WriteScreenshotFile(const char *filename)
 {
     byte *buffer;
     int w = g_display.width;
     int h = g_display.height;
     FILE *f;
-    char filename[64];
     int i, j;
-    static int screenshot_count = 0;
 
     if (!qglReadPixels) {
         Com_Printf("Screenshot: glReadPixels not available\n");
         return;
     }
-
-    /* Find next available filename */
-    snprintf(filename, sizeof(filename), "screenshot%04d.tga", screenshot_count++);
 
     buffer = (byte *)Z_Malloc(w * h * 3);
     if (!buffer) {
@@ -3310,4 +3310,79 @@ void R_Screenshot_f(void)
     Z_Free(buffer);
 
     Com_Printf("Wrote %s (%dx%d)\n", filename, w, h);
+}
+
+void R_Screenshot_f(void)
+{
+    static int screenshot_count = 0;
+    char filename[64];
+    snprintf(filename, sizeof(filename), "screenshot%04d.tga", screenshot_count++);
+    R_WriteScreenshotFile(filename);
+}
+
+/* ==========================================================================
+   Autoshot — capture a sequence of screenshots while orbiting yaw.
+   Useful for debugging visual issues from multiple angles without manual aim.
+   Hook from R_EndFrame runs between render and buffer swap.
+   ========================================================================== */
+
+static int    autoshot_remaining = 0;   /* shots left to capture (0 = idle) */
+static int    autoshot_total = 0;
+static int    autoshot_warmup = 0;       /* frames to wait before first shot */
+static float  autoshot_yaw_step = 0.0f;
+static vec3_t autoshot_saved_angles;
+static char   autoshot_prefix[32];
+
+void R_AutoShot_f(void)
+{
+    int n = 4;
+    if (Cmd_Argc() >= 2) {
+        n = atoi(Cmd_Argv(1));
+        if (n < 1) n = 1;
+        if (n > 36) n = 36;
+    }
+    if (Cmd_Argc() >= 3)
+        snprintf(autoshot_prefix, sizeof(autoshot_prefix), "%s", Cmd_Argv(2));
+    else
+        snprintf(autoshot_prefix, sizeof(autoshot_prefix), "autoshot");
+
+    CL_GetViewAngles(autoshot_saved_angles);
+    autoshot_remaining = n;
+    autoshot_total = n;
+    autoshot_warmup = 120;   /* ~2s @ 60fps — let level fade in clear */
+    autoshot_yaw_step = 360.0f / (float)n;
+    Com_Printf("autoshot: %d shots, %.0f deg per step, prefix '%s'\n",
+               n, autoshot_yaw_step, autoshot_prefix);
+}
+
+/* Called from R_EndFrame BEFORE buffer swap, so glReadPixels grabs the
+   just-rendered back buffer. Advances camera yaw for next frame's shot. */
+void R_AutoShot_Tick(void)
+{
+    char filename[64];
+    int idx;
+    vec3_t a;
+
+    if (autoshot_remaining <= 0)
+        return;
+
+    if (autoshot_warmup > 0) {
+        autoshot_warmup--;
+        return;
+    }
+
+    idx = autoshot_total - autoshot_remaining;
+    snprintf(filename, sizeof(filename), "%s_%02d.tga", autoshot_prefix, idx);
+    R_WriteScreenshotFile(filename);
+
+    autoshot_remaining--;
+    if (autoshot_remaining > 0) {
+        CL_GetViewAngles(a);
+        a[1] += autoshot_yaw_step;
+        if (a[1] >= 360.0f) a[1] -= 360.0f;
+        CL_SetViewAngles(a);
+    } else {
+        CL_SetViewAngles(autoshot_saved_angles);
+        Com_Printf("autoshot: complete (%d shots)\n", autoshot_total);
+    }
 }

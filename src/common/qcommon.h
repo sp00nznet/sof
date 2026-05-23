@@ -212,6 +212,8 @@ void    CL_Init(void);
 void    CL_Drop(void);
 void    CL_Shutdown(void);
 void    CL_Frame(int msec);
+void    CL_SetViewAngles(const vec3_t angles);
+void    CL_GetViewAngles(vec3_t out);
 
 void    SV_Init(void);
 void    SV_Shutdown(const char *finalmsg, qboolean reconnect);

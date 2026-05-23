@@ -162,6 +162,7 @@ void    R_GetModeSize(int mode, int *w, int *h);
 
 /* Screenshot */
 void    R_Screenshot_f(void);
+void    R_AutoShot_f(void);
 
 /* ==========================================================================
    GL Function Loading

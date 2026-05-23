@@ -311,6 +311,7 @@ void Qcommon_Init(int argc, char **argv)
     Cmd_AddCommand("writeconfig", Cmd_WriteConfig_f);
     Cmd_AddCommand("vid_restart", R_SetMode);
     Cmd_AddCommand("screenshot", R_Screenshot_f);
+    Cmd_AddCommand("autoshot", R_AutoShot_f);
 
     /* Register core cvars */
     developer = Cvar_Get("developer", "0", 0);
@@ -695,6 +696,20 @@ void CL_Init(void)
     VectorClear(cl_viewangles);
     cl_use_freecam = qfalse;
     cl_smooth_inited = qfalse;
+}
+
+/* Lets external systems (autoshot, demo replay) override the player view
+   angles. Writes both cl_viewangles (input accumulator) and the renderer
+   camera so the next frame uses the new orientation. */
+void CL_SetViewAngles(const vec3_t angles)
+{
+    VectorCopy(angles, cl_viewangles);
+    R_SetCameraAngles((float *)angles);
+}
+
+void CL_GetViewAngles(vec3_t out)
+{
+    VectorCopy(cl_viewangles, out);
 }
 
 void CL_Drop(void)
